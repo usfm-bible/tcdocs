@@ -149,8 +149,8 @@ The distinction between the second and third tiers is the whole point: reporting
 | `\mdef-s ... \mdef-e` | `name="<name>" args="<arg1,arg2,...>"` | Macro Definition. Must appear at the top level (cannot be nested inside another `\mdef`, `\mfor`, `\mif`, etc). Defines a reusable block with named parameter bindings. A final argname with a `…` suffix accepts all parameters not yet assigned, as a list; because it means "zero or more," it may legitimately bind to the empty list. Invoked via `$name(params)` (or `${$fnvar}(params)` where `$fnvar` holds the macro name); arguments are bound positionally only at the call site. Supplying fewer arguments than there are fixed (non-`…`) parameters is a localised error (see *Recursion and Errors*): the call is abandoned and marked, the run continues. Calling pushes a fresh local frame chained only to global (the caller's local frame, if any, is not visible to the macro body). Recursive calls are allowed, up to an enforced depth limit. Parameter values are not expanded on input. |
 | `\mfor-s ... \mfor-e` | `var="<name>" list="<list>" [slice="<slice>"]` | Collection Iteration. Iterates over a list (FS separated). A ref list is not a list: turn it into one with `$rall()`. The loop has no frame of its own: `var` is bound in the enclosing frame for the duration of the loop, and its previous binding (if any) is restored afterwards. Iterating a dict yields a two-item `[key, value]` list per iteration, which the body indexes with `$iget` (see *`\mfor` and `slice`*). The optional `slice` attribute selects or reshapes what is iterated. The list is expanded once before iteration. |
 | `\mif-s ... \mif-e` | `cond="<expression>"` | Multi-line Structural Branching. Evaluates condition; supports optional `\melse\*` milestone within the block. The block is part of the parent frame for variable definitions. |
-| `\mref` | `ref="<ref_list>" config="configid" [lang="<tag>"]` | USFM Insertion. Splices full USFM sub-tree into the document stream (preserves poetry `\q`, footnotes `\f`, etc.). `ref` is the default attribute (\`\\mref |
-| `\mrefconfig` | `name="configid" settings` | Used to set settings for a given config |
+| `\mref` | `ref="<ref_list>" [config="configid"] [lang="<tag>"]` | USFM Insertion. Splices full USFM sub-tree into the document stream (preserves poetry `\q`, footnotes `\f`, etc.). `ref` is the default attribute (`\mref\|JHN 3:16\*`). The scripture is read in `lang` (default `$LANG`) from the module's project, or from the project of a reference's product. What is included is set by the config (default `"default"`): see *mrefconfig attributes*. Its `$` are not expanded. |
+| `\mrefconfig` | `name="configid" settings` | Defines the settings of a config for `\mref`. Settings not given take their defaults. The settings are listed under *mrefconfig attributes*. |
 | `\minclude` | `name="filename"` | Reads the filename relative to this file and processes it as if it were expanded here, before anything else is done (so its macros can be used anywhere). `name` is the default attribute: \`\\minclude |
 
 Configuring `\mref`:
@@ -163,18 +163,7 @@ Configuring `\mref`:
 \mref|ref="JHN 1" config="clean-text"\*
 ```
 
-The effects of each configuration setting are:
-
-| Config | Description |
-| :---- | :---- |
-| intros | Whether \\ip type introductory material is included |
-| chapters | Are chapter numbers included. This will throw off any referencing or headers that rely on the current chapter. Should we replace with \\vid? |
-| verses | Are verse numbers included. This will throw of anny referencing or headers that rely on verse numbers. We can't replace them with \\vid since that only sets the current verse at the start of a paragraph. |
-| headers | "true" (default) \- include all section headers, "none" \- remove all section headers. "false" \- remove only initial section headers, "s r" list of section heading markers to include |
-| notes | Are footnotes and cross references included |
-| figures | Are figures included |
-| milestones | If "false" all milestones are stripped. May be a space separated list of milestone markers (e.g. "qt-s qt-e") which lists the milestones to keep if found. All others are deleted. If "true" all milestones are kept. |
-| autosubverse | Automatically treat 1:13c as 1:13\[3\], the third paragraph in 1:13 (e.g. for poetry). |
+The settings are described under *mrefconfig attributes* below.
 
 ### `\mfor` and `slice`
 
@@ -225,7 +214,7 @@ All of the functions above return a single string (never Elements) — see *Valu
 | `lang` | `\mlet, \mlet-s, \mref`, and `$get` | Language Qualifier. Binds a written form, a block, or a filter profile to a specific BCP-47 language tag. If omitted, the form written or read is `"*"` — the canonical, language-neutral form — not the value of `$LANG`. \`\\mlet |
 | `$LANG` | `$LANG` | An ordinary global variable holding a language tag string. It is not magic: general variable resolution never consults it. It matters only by convention — the reference functions (`$r`, `$a`, `$s`, `$l`, `$()`, `$ldml`) read it as their default working language when their own `lang` argument is omitted (if it is unset, the processor's default language is used), itself falling back to `"*"`/canonical. Set it once for a project and those functions localise consistently without threading `lang` through every call. `\p Active locale: $LANG` |
 | `$VRS` | `\mref`, `$reftext()` | System Versification Variable. Names the versification of the module (a standard name such as `eng` or `org`, or a `.vrs` file beside the module). The module's references are in it: the reference functions count verses by it, and `\mref` and `$reftext()` translate their references into the versification of the text they read from (only if it differs), then convert what they insert back into it. Defaults to the versification of the project the module is flattened in, else `eng`. |
-| `"default"` | \`\\mref | config="default"\*\` |
+| `"default"` | `\mref\|config="default"\*` | The config an `\mref` with no `config` uses. It has the default settings unless the module redefines it with `\mrefconfig\|name="default" ...\*`. |
 | `{}` | `${}` | This is always the empty string and useful for block space removal adjacent to module milestones. |
 | `#` | `$#` | This is not a variable at all, but a single line comment that is ignored for output. Everything following `$#` on the line is simply dumped along with the \$\#. No expansion occurs. |
 
@@ -239,11 +228,13 @@ All of the functions above return a single string (never Elements) — see *Valu
 | :---- | :---- | :---- |
 | name | `name="configid"` ("default") | Configid being defined. The default configid is "default". Settings that are not given take their defaults (not those of an earlier config of the same name). |
 | intro | `intro=bool`, (False) | Include Introductions. This includes introductions at the start of a book. |
-| headings | `headings=bool` (False) | Include the headings (`\s`, `\r`, etc.) at the start of the fragment, before its first verse. Headings inside the fragment are always included. |
+| headings | `headings=bool\|"none"\|list` (False) | Which section headings (`\s`, `\r`, etc.) to include. `"false"` leaves out the headings at the start of the fragment, before its first verse, and keeps those inside it. `"true"` includes all of them. `"none"` leaves out all of them. A space separated list of heading markers (e.g. `"s r"`) includes only those, wherever they are. |
 | chapters | `chapters=bool` (True) | Include chapter elements. Whether to include chapter elements if they occur within the range. "JHN 1" has a chapter within its range. |
 | verses | `verses=bool` (True) | Include verse elements. Whether to include verse elements within the fragment |
 | notes | `notes=list` ("") | Which note types to include. A space separated list of note marker types to include. E.g. `notes="f x"`. `"true"` includes all notes and `"false"` none. |
+| autosubverse | `autosubverse=bool` (False) | Treat a verse letter as a paragraph of the verse: 1:13c is the third paragraph of 1:13 (e.g. a line of poetry). Without it, a verse letter takes the whole verse. |
 | milestones | `milestones=list` ("") | Which milestones to include. A space separated list of milestone markers to include. E.g. "q-s q-e". `"true"` includes all milestones and `"false"` none. |
+| missing | `missing="error"\|"ignore"` ("error") | What a reference to a book, chapter or verse the project does not have gives. `"error"` reports it. `"ignore"` leaves out what is missing: a range starts at the first verse of it that the project has and ends at the last, and a reference with none of its verses there gives nothing. The rest of the reference list is included. |
 
 ### Operators
 
